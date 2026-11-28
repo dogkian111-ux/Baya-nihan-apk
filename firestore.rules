@@ -1,0 +1,508 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'dogkian111@gmail.com';
+    }
+
+    function isOfficial() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/officials/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    // 3. Entity Validation Helpers
+    function isValidOfficial(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.barangay is string && data.barangay.size() >= 1 && data.barangay.size() <= 80 &&
+             data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.barangay is string && data.barangay.size() >= 1 && data.barangay.size() <= 80 &&
+             data.role in ['citizen', 'volunteer', 'official'] &&
+             data.volunteerPublic is bool &&
+             data.volunteerStatus in ['none', 'active', 'inactive'] &&
+             data.skills is list && data.skills.size() <= 8 &&
+             (data.skills.size() == 0 || data.skills[0] is string) &&
+             data.availability is string && data.availability.size() <= 100 &&
+             isOptionalNumber(data, 'latitude') &&
+             isOptionalNumber(data, 'longitude') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateUserInfo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.streetAddress is string && data.streetAddress.size() <= 200 &&
+             data.maskContact is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHelpRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.category in ['food', 'clothes', 'school_supplies', 'necessities'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.barangay is string && data.barangay.size() >= 1 && data.barangay.size() <= 80 &&
+             isOptionalString(data, 'photoUri', 500) &&
+             isOptionalNumber(data, 'latitude') &&
+             isOptionalNumber(data, 'longitude') &&
+             data.status in ['open', 'matched', 'fulfilled'] &&
+             data.visibility == 'community' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.category in ['damaged_road', 'broken_streetlight', 'garbage_problem', 'blocked_drainage'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.barangay is string && data.barangay.size() >= 1 && data.barangay.size() <= 80 &&
+             isOptionalString(data, 'photoUri', 500) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.verificationStatus in ['pending', 'verified', 'resolved', 'rejected'] &&
+             isOptionalString(data, 'moderationNote', 500) &&
+             isOptionalString(data, 'moderatedBy', 128) &&
+             data.visibility == 'community' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmergencyAlert(data) {
+      return data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.alertType in ['flood', 'earthquake', 'fire', 'weather', 'announcement'] &&
+             data.severity in ['advisory', 'warning', 'critical'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 1000 &&
+             data.affectedArea is string && data.affectedArea.size() >= 1 && data.affectedArea.size() <= 120 &&
+             data.safetyTip is string && data.safetyTip.size() <= 400 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLostFoundItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.posterName is string && data.posterName.size() >= 1 && data.posterName.size() <= 80 &&
+             data.itemType in ['lost', 'found'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             isOptionalString(data, 'photoUri', 500) &&
+             isOptionalNumber(data, 'latitude') &&
+             isOptionalNumber(data, 'longitude') &&
+             data.status in ['active', 'resolved'] &&
+             data.visibility == 'community' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSecureMessage(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+             data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 120 &&
+             data.message is string && data.message.size() >= 2 && data.message.size() <= 600 &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDonation(data) {
+      return data.donorId is string && data.donorId.size() >= 1 && data.donorId.size() <= 128 &&
+             data.donorName is string && data.donorName.size() >= 1 && data.donorName.size() <= 80 &&
+             isOptionalString(data, 'requestId', 128) &&
+             data.driveTitle is string && data.driveTitle.size() >= 3 && data.driveTitle.size() <= 120 &&
+             data.category in ['food', 'clothes', 'school_supplies', 'medical', 'funds_goods'] &&
+             data.itemSummary is string && data.itemSummary.size() >= 3 && data.itemSummary.size() <= 400 &&
+             data.quantity is string && data.quantity.size() >= 1 && data.quantity.size() <= 80 &&
+             data.dropoffCenter is string && data.dropoffCenter.size() >= 1 && data.dropoffCenter.size() <= 120 &&
+             data.status in ['pledged', 'in_transit', 'delivered'] &&
+             data.visibility == 'community' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVolunteerOpportunity(data) {
+      return data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.barangay is string && data.barangay.size() >= 1 && data.barangay.size() <= 80 &&
+             data.scheduleText is string && data.scheduleText.size() >= 1 && data.scheduleText.size() <= 120 &&
+             data.skillsNeeded is string && data.skillsNeeded.size() >= 1 && data.skillsNeeded.size() <= 120 &&
+             data.slotsNeeded is int && data.slotsNeeded >= 1 && data.slotsNeeded <= 500 &&
+             data.joinedUids is list && data.joinedUids.size() <= 50 &&
+             (data.joinedUids.size() == 0 || data.joinedUids[0] is string) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceCenter(data) {
+      return data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.centerType in ['barangay_hall', 'health_center', 'evacuation_center'] &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.address is string && data.address.size() >= 2 && data.address.size() <= 200 &&
+             data.hotline is string && data.hotline.size() >= 1 && data.hotline.size() <= 60 &&
+             data.operatingHours is string && data.operatingHours.size() >= 1 && data.operatingHours.size() <= 120 &&
+             data.capacityText is string && data.capacityText.size() <= 120 &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserNotification(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             data.category in ['emergency', 'request', 'donation', 'report', 'message'] &&
+             isOptionalString(data, 'relatedId', 128) &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // 4. Collection Rules
+
+    match /officials/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOfficial());
+      allow list: if isBootstrapAdmin();
+      allow create: if isOfficial() &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'title', 'barangay', 'assignedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'title', 'barangay', 'assignedBy', 'createdAt']) &&
+                       isValidOfficial(incoming());
+      allow update: if isOfficial() &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidOfficial(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'title', 'barangay', 'assignedBy']);
+      allow delete: if isOfficial() && isValidId(userId);
+    }
+
+    match /user_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || resource.data.volunteerPublic == true || isOfficial());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.volunteerPublic == true);
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().role != 'official' || isOfficial()) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'barangay', 'role', 'volunteerPublic', 'volunteerStatus', 'skills', 'availability', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'barangay', 'role', 'volunteerPublic', 'volunteerStatus', 'skills', 'availability', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOfficial() ||
+                         (
+                           request.auth.uid == userId &&
+                           (incoming().role == existing().role || incoming().role in ['citizen', 'volunteer']) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'barangay', 'role', 'volunteerPublic', 'volunteerStatus', 'skills', 'availability', 'latitude', 'longitude', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOfficial());
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(docId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'phone', 'email', 'streetAddress', 'maskContact', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'phone', 'email', 'streetAddress', 'maskContact', 'updatedAt']) &&
+                       isValidPrivateUserInfo(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(docId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       isValidPrivateUserInfo(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'streetAddress', 'maskContact', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(notifId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(notifId) &&
+                       (request.auth.uid == userId || isOfficial()) &&
+                       incoming().keys().hasAll(['title', 'body', 'category', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'body', 'category', 'relatedId', 'read', 'createdAt']) &&
+                       isValidUserNotification(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(notifId) &&
+                       request.auth.uid == userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserNotification(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(notifId) && request.auth.uid == userId;
+    }
+
+    match /help_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+                    (resource.data.userId == request.auth.uid || resource.data.visibility == 'community' || isOfficial());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.visibility == 'community');
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'category', 'title', 'description', 'barangay', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'category', 'title', 'description', 'barangay', 'photoUri', 'latitude', 'longitude', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidHelpRequest(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidHelpRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOfficial() ||
+                         (
+                           existing().status != 'fulfilled' &&
+                           existing().userId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'barangay', 'photoUri', 'latitude', 'longitude', 'status', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isOfficial());
+    }
+
+    match /community_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (resource.data.userId == request.auth.uid || resource.data.visibility == 'community' || resource.data.verificationStatus == 'verified' || isOfficial());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.visibility == 'community' || resource.data.verificationStatus == 'verified');
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().verificationStatus == 'pending' || isOfficial()) &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'category', 'title', 'description', 'barangay', 'latitude', 'longitude', 'verificationStatus', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'category', 'title', 'description', 'barangay', 'photoUri', 'latitude', 'longitude', 'verificationStatus', 'moderationNote', 'moderatedBy', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidCommunityReport(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidCommunityReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOfficial() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'moderationNote', 'moderatedBy', 'updatedAt'])) ||
+                         (
+                           existing().verificationStatus == 'pending' &&
+                           existing().userId == request.auth.uid &&
+                           incoming().verificationStatus == existing().verificationStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'barangay', 'photoUri', 'latitude', 'longitude', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isOfficial());
+    }
+
+    match /emergency_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && (resource.data.published == true || isOfficial());
+      allow list: if isSignedIn() && resource.data.published == true;
+      allow create: if isOfficial() &&
+                       isValidId(alertId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'alertType', 'severity', 'title', 'message', 'affectedArea', 'safetyTip', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['createdBy', 'alertType', 'severity', 'title', 'message', 'affectedArea', 'safetyTip', 'published', 'createdAt', 'updatedAt']) &&
+                       isValidEmergencyAlert(incoming());
+      allow update: if isOfficial() &&
+                       isValidId(alertId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidEmergencyAlert(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['alertType', 'severity', 'title', 'message', 'affectedArea', 'safetyTip', 'published', 'updatedAt']);
+      allow delete: if isOfficial() && isValidId(alertId);
+    }
+
+    match /lost_found_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) &&
+                    (resource.data.userId == request.auth.uid || resource.data.visibility == 'community' || isOfficial());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.visibility == 'community');
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll(['userId', 'posterName', 'itemType', 'title', 'description', 'category', 'locationName', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'posterName', 'itemType', 'title', 'description', 'category', 'locationName', 'photoUri', 'latitude', 'longitude', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidLostFoundItem(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidLostFoundItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOfficial() ||
+                         (
+                           existing().status != 'resolved' &&
+                           existing().userId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'locationName', 'photoUri', 'status', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isOfficial());
+    }
+
+    match /secure_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) &&
+                    (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().senderId != incoming().recipientId &&
+                       incoming().read == false &&
+                       incoming().keys().hasAll(['senderId', 'senderName', 'recipientId', 'itemId', 'itemTitle', 'message', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderName', 'recipientId', 'itemId', 'itemTitle', 'message', 'read', 'createdAt']) &&
+                       isValidSecureMessage(incoming()) &&
+                       exists(/databases/$(database)/documents/lost_found_items/$(incoming().itemId));
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       existing().recipientId == request.auth.uid &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().itemId == existing().itemId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidSecureMessage(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(messageId) &&
+                       (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid);
+    }
+
+    match /donations/{donationId} {
+      allow get: if isSignedIn() && isValidId(donationId) &&
+                    (resource.data.donorId == request.auth.uid || resource.data.visibility == 'community' || isOfficial());
+      allow list: if isSignedIn() &&
+                     (resource.data.donorId == request.auth.uid || resource.data.visibility == 'community');
+      allow create: if isSignedIn() &&
+                       isValidId(donationId) &&
+                       incoming().donorId == request.auth.uid &&
+                       incoming().status == 'pledged' &&
+                       incoming().keys().hasAll(['donorId', 'donorName', 'driveTitle', 'category', 'itemSummary', 'quantity', 'dropoffCenter', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['donorId', 'donorName', 'requestId', 'driveTitle', 'category', 'itemSummary', 'quantity', 'dropoffCenter', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidDonation(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(donationId) &&
+                       isValidDonation(incoming()) &&
+                       incoming().donorId == existing().donorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOfficial() ||
+                         (
+                           existing().status != 'delivered' &&
+                           existing().donorId == request.auth.uid &&
+                           incoming().status in ['pledged', 'in_transit'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['itemSummary', 'quantity', 'dropoffCenter', 'status', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(donationId) && (existing().donorId == request.auth.uid || isOfficial());
+    }
+
+    match /volunteer_opportunities/{oppId} {
+      allow get: if isSignedIn() && isValidId(oppId) && (resource.data.active == true || isOfficial());
+      allow list: if isSignedIn() && resource.data.active == true;
+      allow create: if isOfficial() &&
+                       isValidId(oppId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'title', 'description', 'barangay', 'scheduleText', 'skillsNeeded', 'slotsNeeded', 'joinedUids', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['createdBy', 'title', 'description', 'barangay', 'scheduleText', 'skillsNeeded', 'slotsNeeded', 'joinedUids', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidVolunteerOpportunity(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(oppId) &&
+                       isValidVolunteerOpportunity(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOfficial() ||
+                         (
+                           existing().active == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['joinedUids', 'updatedAt']) &&
+                           incoming().joinedUids.toSet().difference(existing().joinedUids.toSet()).hasOnly([request.auth.uid]) &&
+                           existing().joinedUids.toSet().difference(incoming().joinedUids.toSet()).hasOnly([request.auth.uid])
+                         )
+                       );
+      allow delete: if isOfficial() && isValidId(oppId);
+    }
+
+    match /service_centers/{centerId} {
+      allow get: if isSignedIn() && isValidId(centerId) && (resource.data.active == true || isOfficial());
+      allow list: if isSignedIn() && resource.data.active == true;
+      allow create: if isOfficial() &&
+                       isValidId(centerId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'centerType', 'name', 'address', 'hotline', 'operatingHours', 'capacityText', 'latitude', 'longitude', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['createdBy', 'centerType', 'name', 'address', 'hotline', 'operatingHours', 'capacityText', 'latitude', 'longitude', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidServiceCenter(incoming());
+      allow update: if isOfficial() &&
+                       isValidId(centerId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidServiceCenter(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['centerType', 'name', 'address', 'hotline', 'operatingHours', 'capacityText', 'latitude', 'longitude', 'active', 'updatedAt']);
+      allow delete: if isOfficial() && isValidId(centerId);
+    }
+  }
+}

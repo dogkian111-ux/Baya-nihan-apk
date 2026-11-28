@@ -1,0 +1,6 @@
+{
+  "name": "Bayanihan Connect",
+  "description": "Community assistance platform connecting Filipino citizens, volunteers, and barangay officials for aid requests, emergency alerts, community reports, lost and found, donations, and public services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

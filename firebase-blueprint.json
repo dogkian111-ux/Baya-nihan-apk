@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "Official": {
+      "title": "Official",
+      "description": "Authorized barangay official record granting moderation and emergency alert permissions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the official" },
+        "displayName": { "type": "string", "description": "Full name of the barangay official" },
+        "title": { "type": "string", "description": "Official civic title" },
+        "barangay": { "type": "string", "description": "Assigned barangay name" },
+        "assignedBy": { "type": "string", "description": "UID of admin who appointed this official" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "title", "barangay", "assignedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII public civic and volunteer profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "barangay": { "type": "string" },
+        "role": { "type": "string", "enum": ["citizen", "volunteer", "official"] },
+        "volunteerPublic": { "type": "boolean" },
+        "volunteerStatus": { "type": "string", "enum": ["none", "active", "inactive"] },
+        "skills": { "type": "array", "description": "Up to 8 volunteer skill tags" },
+        "availability": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "barangay", "role", "volunteerPublic", "volunteerStatus", "skills", "availability", "createdAt", "updatedAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Owner-only protected personal information.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "maskContact": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phone", "email", "streetAddress", "maskContact", "updatedAt"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "Citizen request for food, clothes, school supplies, or basic necessities.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "category": { "type": "string", "enum": ["food", "clothes", "school_supplies", "necessities"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "barangay": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "matched", "fulfilled"] },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "category", "title", "description", "barangay", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "CommunityReport": {
+      "title": "CommunityReport",
+      "description": "Infrastructure or sanitation report moderated by barangay officials.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "category": { "type": "string", "enum": ["damaged_road", "broken_streetlight", "garbage_problem", "blocked_drainage"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "barangay": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "resolved", "rejected"] },
+        "moderationNote": { "type": "string" },
+        "moderatedBy": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "category", "title", "description", "barangay", "latitude", "longitude", "verificationStatus", "visibility", "createdAt", "updatedAt"]
+    },
+    "EmergencyAlert": {
+      "title": "EmergencyAlert",
+      "description": "Official barangay/DRRMO emergency warning or public safety announcement.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "alertType": { "type": "string", "enum": ["flood", "earthquake", "fire", "weather", "announcement"] },
+        "severity": { "type": "string", "enum": ["advisory", "warning", "critical"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "affectedArea": { "type": "string" },
+        "safetyTip": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "alertType", "severity", "title", "message", "affectedArea", "safetyTip", "published", "createdAt", "updatedAt"]
+    },
+    "LostFoundItem": {
+      "title": "LostFoundItem",
+      "description": "Lost or found item listing without public PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "posterName": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["lost", "found"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "locationName": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "resolved"] },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "posterName", "itemType", "title", "description", "category", "locationName", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "SecureMessage": {
+      "title": "SecureMessage",
+      "description": "Private relay message for Lost and Found item owners without revealing phone or email.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "itemId", "itemTitle", "message", "read", "createdAt"]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "Donation pledge or drive contribution with tracked status.",
+      "type": "object",
+      "properties": {
+        "donorId": { "type": "string" },
+        "donorName": { "type": "string" },
+        "requestId": { "type": "string" },
+        "driveTitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["food", "clothes", "school_supplies", "medical", "funds_goods"] },
+        "itemSummary": { "type": "string" },
+        "quantity": { "type": "string" },
+        "dropoffCenter": { "type": "string" },
+        "status": { "type": "string", "enum": ["pledged", "in_transit", "delivered"] },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["donorId", "donorName", "driveTitle", "category", "itemSummary", "quantity", "dropoffCenter", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "VolunteerOpportunity": {
+      "title": "VolunteerOpportunity",
+      "description": "Barangay volunteer initiative citizens can join.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "barangay": { "type": "string" },
+        "scheduleText": { "type": "string" },
+        "skillsNeeded": { "type": "string" },
+        "slotsNeeded": { "type": "integer" },
+        "joinedUids": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "title", "description", "barangay", "scheduleText", "skillsNeeded", "slotsNeeded", "joinedUids", "active", "createdAt", "updatedAt"]
+    },
+    "ServiceCenter": {
+      "title": "ServiceCenter",
+      "description": "Barangay office, health center, or evacuation center location.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "centerType": { "type": "string", "enum": ["barangay_hall", "health_center", "evacuation_center"] },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "hotline": { "type": "string" },
+        "operatingHours": { "type": "string" },
+        "capacityText": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "centerType", "name", "address", "hotline", "operatingHours", "capacityText", "latitude", "longitude", "active", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "User-scoped notification entry for status updates and alerts.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["emergency", "request", "donation", "report", "message"] },
+        "relatedId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/officials/{userId}": {
+      "schema": { "$ref": "#/entities/Official" },
+      "description": "Appointed barangay officials"
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public citizen and volunteer profiles (no PII)"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateUserInfo" },
+      "description": "Protected personal information owned by userId"
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User-scoped notifications"
+    },
+    "/help_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/HelpRequest" },
+      "description": "Community help requests"
+    },
+    "/community_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityReport" },
+      "description": "Community infrastructure and sanitation reports"
+    },
+    "/emergency_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/EmergencyAlert" },
+      "description": "Official emergency alerts and announcements"
+    },
+    "/lost_found_items/{itemId}": {
+      "schema": { "$ref": "#/entities/LostFoundItem" },
+      "description": "Lost and found item listings"
+    },
+    "/secure_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SecureMessage" },
+      "description": "Private secure inquiries for lost and found items"
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Donation pledges and tracking"
+    },
+    "/volunteer_opportunities/{oppId}": {
+      "schema": { "$ref": "#/entities/VolunteerOpportunity" },
+      "description": "Community volunteer drives"
+    },
+    "/service_centers/{centerId}": {
+      "schema": { "$ref": "#/entities/ServiceCenter" },
+      "description": "Barangay halls, health centers, and evacuation centers"
+    }
+  }
+}
